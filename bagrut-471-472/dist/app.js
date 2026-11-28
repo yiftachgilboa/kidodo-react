@@ -157,18 +157,18 @@ function scene(name){
     (welcome?image:'<div class="gate-plane">'+image+anchor+'</div>')+
     '<div class="scene-wash"></div>'+sceneParticles(welcome)+(welcome?anchor:'')+'</div>';
 }
-function carousel(kind,center,label){
+function carousel(kind,label){
   const isTopic=kind==='topic';
   const labels=isTopic?(state.form==='471'?labels471:topics):yearsByTopic[state.topic];
   const index=isTopic?(state.form==='471'?state.topic-5:state.topic):state.yearIndex;
-  const cards=[-2,-1,0,1,2].map(offset=>{
-    if(!offset)return center;
+  const texts=[-1,0,1].map(offset=>{
     const text=labels[(index+offset+labels.length)%labels.length];
-    return Math.abs(offset)===1
-      ?'<button class="carousel-main carousel-neighbor" type="button" tabindex="-1" data-slide="'+offset+'" aria-label="'+text+'">'+text+'</button>'
-      :'<span class="carousel-main carousel-neighbor" aria-hidden="true">'+text+'</span>';
+    return '<span dir="rtl" class="carousel-text">'+text+'</span>';
   }).join('');
-  return '<div class="carousel" role="group" aria-label="'+label+'" data-carousel="'+kind+'"><div class="carousel-track">'+cards+'</div></div>';
+  const action=isTopic?'data-screen="sessions"':'data-year="'+labels[index]+'"';
+  return '<div class="carousel" role="group" aria-label="'+label+'" data-carousel="'+kind+'">'+
+    '<button type="button" class="carousel-main" '+action+' aria-label="'+labels[index]+'">'+
+    '<span class="carousel-viewport" aria-hidden="true"><span class="carousel-track">'+texts+'</span></span></button></div>';
 }
 function backButton(action,label){
   return '<button type="button" class="round-back" '+action+' aria-label="'+label+'"><span aria-hidden="true">→</span></button>';
@@ -199,10 +199,9 @@ function render(){
     return;
   }
   if(state.screen==='welcome'){
-    const start='<button type="button" class="carousel-main play" data-screen="sessions">'+topicLabel()+'</button>';
     view.innerHTML='<section class="'+screenClass+'welcome">'+scene('garden')+backButton('data-screen="forms"','חזרה לבחירת שאלון')+
       '<div class="welcome-copy arrive"><h1 class="sr-only" tabindex="-1" id="screen-title">שלום דניאלה</h1>'+
-      '<div class="category-picker">'+carousel('topic',start,'בחירת נושא')+
+      '<div class="category-picker">'+carousel('topic','בחירת נושא')+
       iconButton('dice','שאלת בגרות אקראית · '+topicLabel(),'data-category-roll')+'</div></div></section>';
     return;
   }
@@ -215,7 +214,7 @@ function render(){
       ?iconButton('dice','תרגול אקראי · '+topicLabel(),'data-random="'+state.topic+'"'):'');
     const hasExams=items.length>0;
     const back=hasExams&&!selectingYear?backButton('data-year=""','חזרה לבחירת שנה'):backButton('data-screen="welcome"','חזרה לפתיחה');
-    const yearSelector=hasExams?carousel('year','<button type="button" class="carousel-main" data-year="'+examYears[state.yearIndex]+'">'+examYears[state.yearIndex]+'</button>','בחירת שנה'):'';
+    const yearSelector=hasExams?carousel('year','בחירת שנה'):'';
     view.innerHTML='<section class="'+screenClass+'sessions">'+scene('gate')+back+
       '<div class="session-copy arrive"><h1 class="sr-only" id="screen-title" tabindex="-1">'+(selectingYear?'בחירת שנה':'בחירת מועד')+'</h1>'+
       (hasExams?(selectingYear?yearSelector:'<div class="pick-grid exam-buttons" role="group" aria-label="מועד בחינה">'+sessions+'</div>'):
@@ -397,7 +396,7 @@ function slideCarousel(carousel,direction){
       state.yearIndex=(state.yearIndex+direction+length)%length;
     }
     render();
-    if(focused)view.querySelector('.carousel-main:not(.carousel-neighbor)')?.focus({preventScroll:true});
+    if(focused)view.querySelector('.carousel-main')?.focus({preventScroll:true});
   };
   if(matchMedia('(prefers-reduced-motion: reduce)').matches){select();return;}
   carousel.dataset.sliding='true';
@@ -444,10 +443,10 @@ document.addEventListener('keydown',event=>{
   slideCarousel(carousel,event.key==='ArrowRight'?1:-1);
 });
 document.addEventListener('click',event=>{
-  const target=event.target.closest('button[data-category-roll],button[data-random],button[data-form],button[data-dialog],button[data-screen],button[data-finish],button[data-slide],button[data-year],button[data-exam],button[data-step],button[data-mode],button[data-choice]');
+  const target=event.target.closest('button[data-category-roll],button[data-random],button[data-form],button[data-dialog],button[data-screen],button[data-finish],button[data-year],button[data-exam],button[data-step],button[data-mode],button[data-choice]');
   if(!target||target.disabled||target.closest('.category-picker, .session-copy')?.querySelector('[data-sliding]'))return;
   if(event.detail&&target.closest('[data-carousel]')&&performance.now()<ignoreClickUntil)return;
-  const {random,form,dialog,screen,finish,slide,year,exam,step,mode,choice}=target.dataset;
+  const {random,form,dialog,screen,finish,year,exam,step,mode,choice}=target.dataset;
   if(target.hasAttribute('data-category-roll')){
     rollCategoryExam();
     return;
@@ -478,10 +477,6 @@ document.addEventListener('click',event=>{
       document.querySelector('#vector-diagram-large').innerHTML=vectorDiagram(state.randomExam??currentExams()[state.exam],state.step,mode,true);
     }
     document.getElementById(dialog).showModal();
-    return;
-  }
-  if(slide!==undefined){
-    slideCarousel(target.closest('[data-carousel]'),Number(slide));
     return;
   }
   if(screen){
