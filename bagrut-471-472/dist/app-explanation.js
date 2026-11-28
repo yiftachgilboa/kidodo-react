@@ -13,13 +13,14 @@ const icons={
   next:'<path d="M20 12H5m6-6-6 6 6 6"/>',
   formulas:'<path d="M18 5H7l6 7-6 7h11"/>',
   guide:'<path d="M6 4h12v16l-6-4-6 4z"/>',
+  thumbUp:'<path d="M7 10v11m0-11 4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.2 20H7m0 1H3V10h4"/>',
   hint:'<path d="M9 18h6m-5 3h4m-5-6c0-2-3-3-3-6a6 6 0 0 1 12 0c0 3-3 4-3 6z"/>',
   calculation:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6m-6 5h1m4 0h1m-6 4h1m4 0h1"/>',
   explanation:'<path d="M6 4h12v16H6zm3 5h6m-6 4h6m-6 4h4"/>',
   finish:'<path d="m5 12 4 4L19 6"/>',
   sessions:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
-  sound:'<path d="M9 18V6l11-3v12M9 7l11-3"/><ellipse cx="6.5" cy="18" rx="2.5" ry="2"/><ellipse cx="17.5" cy="15" rx="2.5" ry="2"/><path class="sound-slash" d="m3 3 18 18"/>'
+  sound:'<path d="M3 9h4l5-4v14l-5-4H3z"/><g class="sound-waves"><path d="M15 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></g><path class="sound-slash" d="m3 3 18 18"/>'
 };
 function icon(name){
   return '<svg viewBox="0 0 '+(name==='twoSuns'?'48':'24')+' 24" class="icon-'+name+'" aria-hidden="true" focusable="false">'+icons[name]+'</svg>';
@@ -34,13 +35,15 @@ practiceTools.innerHTML=iconButton('previous','חזרה למועדים','data-sc
 document.querySelectorAll('[data-close-icon]').forEach(control=>{control.innerHTML=icon('close');});
 const view=document.querySelector('#view');
 let lastScreen;
+let explanationStep=0;
+let continuedExplanation=false;
 const examsByTopic={0:sequenceExams,1:vectorExams,2:growthExams,3:exams,4:logarithmExams,5:regressionExams,6:normalExams,7:probabilityExams,8:algebraExams,9:rootExams,10:geometryExams,11:circleExams,12:optimizationExams};
 const yearsByTopic=Object.fromEntries(Object.entries(examsByTopic).map(([topic,items])=>
   [topic,[...new Set(items.map(exam=>exam.year))].sort((a,b)=>b-a)]));
 function currentExams(){return examsByTopic[state.topic]??[];}
 const modes=['חישוב','הסבר מלא'];
 const hintMode=modes.length;
-const sceneImages=Object.fromEntries(['garden','gate'].map(name=>{
+const sceneImages=Object.fromEntries(['garden','gate','cool-gate'].map(name=>{
   const image=new Image();
   image.src=name+'.webp';
   return [name,{image,ready:image.decode().catch(()=>{})}];
@@ -152,7 +155,7 @@ function scene(name){
   const welcome=name==='garden';
   const anchor='<div class="scene-anchor">'+learner(welcome?'seated':'standing')+
     '<span class="thought thought-one">'+(welcome?'?':'eˣ')+'</span><span class="thought thought-two">'+(welcome?'·':'√')+'</span><span class="thought thought-three">✧</span></div>';
-  const image='<img alt="" src="'+sceneImages[name].image.src+'">';
+  const image='<img alt="" src="'+sceneImages[name==='gate'&&state.form==='471'?'cool-gate':name].image.src+'">';
   return '<div class="scene scene-'+name+'" aria-hidden="true">'+
     (welcome?image:'<div class="gate-plane">'+image+anchor+'</div>')+
     '<div class="scene-wash"></div>'+sceneParticles(welcome)+(welcome?anchor:'')+'</div>';
@@ -184,6 +187,17 @@ function formPicker(){
       '<button type="button" class="form-half form-'+number+'" data-form="'+number+'" aria-label="שאלון '+number+' · '+label+'">'+
       '<span class="form-number">'+number+'</span><span class="form-label">'+label+'</span></button>').join('')+'</section>';
 }
+function renderMenu(screenClass,name,content){
+  const shared=state.form==='471';
+  const existing=shared?view.querySelector('[data-shared-gate]'):null;
+  if(existing){
+    for(const element of Array.from(existing.children).slice(1))element.remove();
+    existing.insertAdjacentHTML('beforeend',content);
+    return;
+  }
+  view.innerHTML='<section class="'+screenClass+(shared?'sessions':name)+'"'+(shared?' data-shared-gate':'')+'>'+
+    scene(shared||name==='sessions'?'gate':'garden')+content+'</section>';
+}
 function render(){
   document.body.dataset.palette=state.screen==='forms'?'split':state.form;
   practiceTools.hidden=state.screen!=='practice';
@@ -200,26 +214,25 @@ function render(){
     return;
   }
   if(state.screen==='welcome'){
-    view.innerHTML='<section class="'+screenClass+'welcome">'+scene('garden')+backButton('data-screen="forms"','חזרה לבחירת שאלון')+
+    renderMenu(screenClass,'welcome',backButton('data-screen="forms"','חזרה לבחירת שאלון')+
       '<div class="welcome-copy arrive"><h1 class="sr-only" tabindex="-1" id="screen-title">שלום דניאלה</h1>'+
       '<div class="category-picker">'+carousel('topic','בחירת נושא')+
-      iconButton('dice','שאלת בגרות אקראית · '+topicLabel(),'data-category-roll')+'</div></div></section>';
+      iconButton('dice','שאלת בגרות אקראית · '+topicLabel(),'data-category-roll')+'</div></div>');
     return;
   }
   if(state.screen==='sessions'){
     const selectingYear=state.year===null;
     const items=currentExams();
-    const examYears=yearsByTopic[state.topic];
     const sessions=items.map((exam,index)=>exam.year===state.year
       ?iconButton(examIcons[exam.slug.replace(/^\d+-/,'')],exam.name,'data-exam="'+index+'"'):'').join('')+(Object.hasOwn(randomPracticeSets,state.topic)
       ?iconButton('dice','תרגול אקראי · '+topicLabel(),'data-random="'+state.topic+'"'):'');
     const hasExams=items.length>0;
     const back=hasExams&&!selectingYear?backButton('data-year=""','חזרה לבחירת שנה'):backButton('data-screen="welcome"','חזרה לפתיחה');
     const yearSelector=hasExams?carousel('year','בחירת שנה'):'';
-    view.innerHTML='<section class="'+screenClass+'sessions">'+scene('gate')+back+
+    renderMenu(screenClass,'sessions',back+
       '<div class="session-copy arrive"><h1 class="sr-only" id="screen-title" tabindex="-1">'+(selectingYear?'בחירת שנה':'בחירת מועד')+'</h1>'+
       (hasExams?(selectingYear?yearSelector:'<div class="pick-grid exam-buttons" role="group" aria-label="מועד בחינה">'+sessions+'</div>'):
-        '<p class="muted unavailable">התרגול בנושא הזה יתווסף בהמשך.</p>')+'</div></section>';
+        '<p class="muted unavailable">התרגול בנושא הזה יתווסף בהמשך.</p>')+'</div>');
     return;
   }
   const exam=state.randomExam??currentExams()[state.exam];
@@ -253,27 +266,51 @@ function answerChoices(){
   const feedback=attempts.length?'<p id="choice-feedback" class="choice-feedback" role="status" tabindex="-1">עוד ניסיון?</p>':'';
   return '<div class="quiz-options" role="group" aria-label="בחרי תשובה">'+options+'</div>'+feedback;
 }
+function explanationLines(text){
+  return text.trim().split(/(?<=[.!?…])\s+|\n+/u).filter(Boolean).map(line=>'<p>'+mathText(line)+'</p>');
+}
+function guidedExplanation(lines){
+  const more=explanationStep<lines.length-1;
+  const label='אוקיי, תמשיך';
+  const control=more?'<button type="button" class="explanation-continue" data-explanation-next aria-label="'+label+'">'+
+    (continuedExplanation?icon('thumbUp'):label)+'</button>':'';
+  const previous=lines.slice(0,explanationStep).join('');
+  const current=lines[explanationStep];
+  const latest=current.startsWith('<p>')?current.slice(0,-4)+control+'</p>':current+control;
+  return '<div class="guided-explanation">'+previous+
+    '<div class="guided-current" tabindex="-1">'+latest+'</div></div>';
+}
 function question(exam){
   const [letter,prompt,answer,calculation,explanation,graph]=exam.sections[state.step];
   const context=exam.sections.slice(0,state.step).map(([part,text])=>'<details class="step"><summary>'+part+' · '+mathText(text)+'</summary><p class="muted">לפתרון של סעיף זה לחצו על הכפתור.</p>'+iconButton('next','פתח סעיף '+part,'data-step="'+exam.sections.findIndex(s=>s[0]===part)+'"')+'</details>').join('');
   const finalAnswer=mathText(answer), working=mathText(calculation);
-  const formulaSteps=(exam.steps?.[letter]??solutionSteps.get(state.topic+':'+exam.slug+':'+letter)??[]).map(([formula,substitution])=>
-    '<div class="formula-step"><p><strong>נוסחה</strong> '+mathText(formula)+'</p><p><strong>הצבה</strong> '+mathText(substitution)+'</p></div>').join('');
-  const answerText=[formulaSteps+'<p>'+working+'</p>',
-    formulaSteps+'<p>'+mathText(explanation)+'</p><p>'+working+'</p><p><strong>'+finalAnswer+'</strong></p>'];
+  const formulas=exam.steps?.[letter]??solutionSteps.get(state.topic+':'+exam.slug+':'+letter)??[];
+  const markedLine=(label,text)=>'<p><strong>'+label+'</strong> '+mathText(text)+'</p>';
+  const formulaSteps=formulas.map(([formula,substitution])=>
+    '<div class="formula-step">'+markedLine('נוסחה',formula)+markedLine('הצבה',substitution)+'</div>').join('');
   const solved=isSolved();
   const mode=solved?1:state.mode;
+  const guided=mode===1&&!solved;
   const hint=mode===hintMode?'<div class="hint" aria-live="polite">'+mathText((exam.hints??sectionHints[exam.slug])[state.step])+'</div>':'';
   const questionFigure={2:growthFigure,3:questionFigures,4:logarithmFigure,6:normalBell}[state.topic];
-  const vectorMode=mode===hintMode?'hint':mode===1?'solution':'question';
+  const vectorMode=mode===hintMode?'hint':solved?'solution':'question';
   const vectorFigure=state.topic===1?vectorDiagram(exam,state.step,vectorMode):'';
   const solutionFigure=mode===1?({4:()=>logarithmFigure(exam.slug,letter,true),7:()=>probabilityAid(exam.slug),8:()=>algebraSketch(exam.sketch),9:()=>state.step>=exam.sketchStart?algebraSketch(exam.sketch):''}[state.topic]?.()??''):'';
-  const selected=mode===null||mode===hintMode?'':'<div id="section-solution" class="solution" tabindex="-1" aria-live="polite">'+answerText[mode]+(graph?'<canvas id="plot" width="700" height="380" data-graph="'+graph+'" aria-label="גרף הפונקציה"></canvas>':'')+solutionFigure+'</div>';
+  const plot=graph?'<canvas id="plot" width="700" height="380" data-graph="'+graph+'" aria-label="גרף הפונקציה"></canvas>':'';
+  const finalLine='<p><strong>'+finalAnswer+'</strong></p>';
+  const lines=guided?[
+    ...formulas.flatMap(([formula,substitution])=>[markedLine('נוסחה',formula),markedLine('הצבה',substitution)]),
+    ...explanationLines(explanation),...explanationLines(calculation),finalLine,plot,solutionFigure,
+    state.topic===1?vectorDiagram(exam,state.step,'solution'):''
+  ].filter(Boolean):[];
+  const answerText=guided?guidedExplanation(lines):formulaSteps+
+    (mode===1?'<p>'+mathText(explanation)+'</p>':'')+'<p>'+working+'</p>'+(mode===1?finalLine:'')+plot+solutionFigure;
+  const selected=mode===null||mode===hintMode?'':'<div id="section-solution" class="solution" tabindex="-1" aria-live="polite">'+answerText+'</div>';
   const previous=state.step>0&&!solved?iconButton('previous','לסעיף הקודם','data-step="'+(state.step-1)+'"'):'';
   const studyControls=solved?'':[['hint','רמז',hintMode],['calculation',modes[0],0],['explanation',modes[1],1]]
     .filter(([, ,index])=>index!==0||state.topic!==1||state.quiz[state.step])
     .map(([name,label,index])=>iconButton(name,label,'data-mode="'+index+'" aria-pressed="'+(mode===index)+'"')).join('');
-  const readyClass=mode===1?'advance ready':'advance';
+  const readyClass=mode===1&&(!guided||explanationStep===lines.length-1)?'advance ready':'advance';
   const next=state.step<exam.sections.length-1
     ?iconButton('next','לסעיף הבא','data-step="'+(state.step+1)+'"',readyClass)
     :iconButton('finish','סיום השאלה','data-finish',readyClass);
@@ -459,10 +496,19 @@ document.addEventListener('keydown',event=>{
   slideCarousel(carousel,event.key==='ArrowRight'?1:-1);
 });
 document.addEventListener('click',event=>{
-  const target=event.target.closest('button[data-category-roll],button[data-random],button[data-form],button[data-dialog],button[data-screen],button[data-finish],button[data-year],button[data-exam],button[data-step],button[data-mode],button[data-choice]');
+  const target=event.target.closest('button[data-category-roll],button[data-random],button[data-form],button[data-dialog],button[data-screen],button[data-finish],button[data-year],button[data-exam],button[data-step],button[data-mode],button[data-choice],button[data-explanation-next]');
   if(!target||target.disabled||target.closest('.category-picker, .session-copy')?.querySelector('[data-sliding]'))return;
   if(event.detail&&target.closest('[data-carousel]')&&performance.now()<ignoreClickUntil)return;
   const {random,form,dialog,screen,finish,year,exam,step,mode,choice}=target.dataset;
+  if(target.hasAttribute('data-explanation-next')){
+    continuedExplanation=true;
+    explanationStep++;
+    render();
+    const latest=document.querySelector('.guided-current');
+    latest?.focus({preventScroll:true});
+    latest?.scrollIntoView({block:'nearest'});
+    return;
+  }
   if(target.hasAttribute('data-category-roll')){
     rollCategoryExam();
     return;
@@ -489,14 +535,14 @@ document.addEventListener('click',event=>{
     if(dialog==='study-guide')renderGuide();
     if(dialog==='formula-sheet')renderFormulaSheet();
     if(dialog==='vector-diagram-dialog'){
-      const mode=isSolved()||state.mode===1?'solution':state.mode===hintMode?'hint':'question';
+      const mode=isSolved()||target.closest('#section-solution')?'solution':state.mode===hintMode?'hint':'question';
       document.querySelector('#vector-diagram-large').innerHTML=vectorDiagram(state.randomExam??currentExams()[state.exam],state.step,mode,true);
     }
     document.getElementById(dialog).showModal();
     return;
   }
   if(screen){
-    if(screen==='sessions'&&state.screen==='welcome'){
+    if(screen==='sessions'&&state.screen==='welcome'&&state.form!=='471'){
       const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
       if(motion)view.querySelector('.welcome').classList.add('depart');
       view.querySelector('.carousel').querySelectorAll('button').forEach(control=>{control.disabled=true;});
@@ -549,9 +595,11 @@ document.addEventListener('click',event=>{
     return;
   }
   const index=Number(mode);
+  explanationStep=0;
   state.mode=state.mode===index?null:index;
   render();
-  document.querySelector('[data-mode="'+index+'"]')?.focus();
+  if(state.mode===1)document.querySelector('#section-solution')?.focus();
+  else document.querySelector('[data-mode="'+index+'"]')?.focus();
 });
 render();
 
@@ -604,7 +652,7 @@ const soundButton=document.querySelector('#sound-toggle');
 soundButton.insertAdjacentHTML('afterbegin',icon('sound'));
 function renderSoundButton(){
   soundButton.setAttribute('aria-pressed',String(ambience.enabled));
-  soundButton.querySelector('span').textContent=ambience.enabled?'מוזיקה פעילה':'מוזיקה';
+  soundButton.title=ambience.enabled?'כיבוי מוזיקה':'הפעלת מוזיקה';
 }
 soundButton.addEventListener('click',()=>{
   ambience.toggle();
