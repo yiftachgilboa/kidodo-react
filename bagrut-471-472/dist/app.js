@@ -1,0 +1,500 @@
+const topics=['סדרות','וקטורים במרחב','גדילה ודעיכה','פונקציה מעריכית','פונקציות לוגריתמיות'];
+const topics471=[5,6,7,8,9,10,11,12];
+const labels471=['מתאם ורגרסיה','התפלגות נורמלית','הסתברות','חקירת פולינומים ופונקציות מנה','חקירת פונקציות שורש','גאומטריה בלי מעגל','גאומטריה עם מעגל','בעיות קיצון'];
+const state={form:'472',screen:'forms',topic:3,year:null,yearIndex:0,quiz:[],answers:[],exam:null,step:0,mode:null,reached:0,done:false};
+const sun='<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>';
+const examIcons={'summer-a':'sun','summer-b':'twoSuns',winter:'cloud',special:'sessions'};
+const icons={
+  sun,
+  twoSuns:'<g transform="translate(0 5) scale(.57)">'+sun+'</g><g transform="translate(10 5) scale(.57)">'+sun+'</g>',
+  cloud:'<path d="M7 18a4 4 0 1 1 .4-8A5.6 5.6 0 0 1 18 11a3.5 3.5 0 0 1 0 7z"/>',
+  previous:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  next:'<path d="M20 12H5m6-6-6 6 6 6"/>',
+  formulas:'<path d="M18 5H7l6 7-6 7h11"/>',
+  guide:'<path d="M6 4h12v16l-6-4-6 4z"/>',
+  hint:'<path d="M9 18h6m-5 3h4m-5-6c0-2-3-3-3-6a6 6 0 0 1 12 0c0 3-3 4-3 6z"/>',
+  calculation:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 7h6m-6 5h1m4 0h1m-6 4h1m4 0h1"/>',
+  explanation:'<path d="M6 4h12v16H6zm3 5h6m-6 4h6m-6 4h4"/>',
+  finish:'<path d="m5 12 4 4L19 6"/>',
+  sessions:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  sound:'<path d="M9 18V6l11-3v12M9 7l11-3"/><ellipse cx="6.5" cy="18" rx="2.5" ry="2"/><ellipse cx="17.5" cy="15" rx="2.5" ry="2"/><path class="sound-slash" d="m3 3 18 18"/>'
+};
+function icon(name){
+  return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+icons[name]+'</svg>';
+}
+function iconButton(name,label,attributes,classes=''){
+  return '<button type="button" class="icon-button '+classes+'" aria-label="'+label+'" title="'+label+'" '+attributes+'>'+icon(name)+'</button>';
+}
+const practiceTools=document.querySelector('.practice-tools');
+practiceTools.innerHTML=iconButton('previous','חזרה למועדים','data-screen="sessions"')+
+  iconButton('formulas','דף נוסחאות','data-dialog="formula-sheet" aria-haspopup="dialog" aria-controls="formula-sheet"')+
+  iconButton('guide','דגשים','data-dialog="study-guide" aria-haspopup="dialog" aria-controls="study-guide"');
+document.querySelectorAll('[data-close-icon]').forEach(control=>{control.innerHTML=icon('close');});
+const view=document.querySelector('#view');
+let lastScreen;
+const examsByTopic={0:sequenceExams,1:vectorExams,2:growthExams,3:exams,4:logarithmExams,5:regressionExams,6:normalExams,7:probabilityExams,8:algebraExams,9:rootExams,10:geometryExams,11:circleExams,12:optimizationExams};
+const yearsByTopic=Object.fromEntries(Object.entries(examsByTopic).map(([topic,items])=>
+  [topic,[...new Set(items.map(exam=>exam.year))].sort((a,b)=>b-a)]));
+function currentExams(){return examsByTopic[state.topic]??[];}
+const modes=['חישוב','הסבר מלא'];
+const hintMode=modes.length;
+const sceneImages=Object.fromEntries(['garden','gate'].map(name=>{
+  const image=new Image();
+  image.src=name+'.webp';
+  return [name,{image,ready:image.decode().catch(()=>{})}];
+}));
+function button(label,type,value,selected=false){
+  return '<button type="button" data-'+type+'="'+value+'"'+(type==='topic'||type==='mode'?' aria-pressed="'+selected+'"':'')+(selected?' class="on"':'')+'>'+label+'</button>';
+}
+function escapeText(text){
+  return text.replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[char]);
+}
+const superscriptGlyphs=Object.fromEntries(
+  [...'⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵐⁿᵗᵘᵛˣʸʳ'].map((char,index)=>[char,[...'0123456789+−=()mntuvxyr'][index]])
+);
+function plainMath(text){
+  return escapeText(text).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵐⁿᵗᵘᵛˣʸʳ]+/gu,run=>
+    '<sup>'+[...run].map(char=>superscriptGlyphs[char]).join('')+'</sup>');
+}
+function mathExpression(expression){
+  const markup=[];
+  function atom(html){
+    return '\uE000'+(markup.push(html)-1)+'\uE001';
+  }
+  function render(fragment){
+    return plainMath(fragment).replace(/\uE000(\d+)\uE001/g,(_,index)=>markup[index]);
+  }
+  // Reduce innermost groups first, so a denominator can itself contain a fraction.
+  const groups=/\[\[((?:(?!\[\[|\]\]|[()]).)*?)\|((?:(?!\[\[|\]\]|[()]).)*?)\]\]|\^?\([^()\[\]]*\)/gu;
+  const word=String.raw`[\p{Script=Latin}\p{N}θπ∞′’₊₋₌ₐₑᵢⱼₖₙₘₚₛₜₓ⁺⁻⁼⁽⁾\uE000\uE001]+`;
+  const placeholder=String.raw`\uE000\d+\uE001`;
+  const log=String.raw`(?:ln|log)\s+`;
+  const term=String.raw`(?:${log})?(?:√\s*)?(?:\|[^|/]+\||‖[^‖/]+‖|${word})(?:\.\d+(?:${word})?)?(?:º|°|%)?(?:\^${word})?`;
+  const product=String.raw`${term}(?:\s*[·×]\s*${term})*`;
+  const division=new RegExp(String.raw`(${product})\s*[/÷]\s*([+−-]?${term})`,'gu');
+  function fractions(fragment){
+    fragment=fragment.replace(/\^([+−-]?(?:\d+(?:\.\d+)?|[A-Za-zθ]))/gu,(_,power)=>atom('<sup>'+plainMath(power)+'</sup>'));
+    let before;
+    do{
+      before=fragment;
+      fragment=fragment.replace(division,(_,top,bottom)=>
+        atom('<span class="fraction"><span>'+render(top)+'</span><span>'+render(bottom)+'</span></span>'));
+    }while(before!==fragment);
+    return fragment;
+  }
+  let previous;
+  do{
+    previous=expression;
+    expression=expression.replace(groups,(group,top,bottom)=>{
+      if(top!==undefined){
+        return atom('<span class="fraction"><span>'+render(fractions(top))+'</span><span>'+render(fractions(bottom))+'</span></span>');
+      }
+      const powered=group.startsWith('^');
+      const contents=render(fractions(group.slice(powered?2:1,-1)));
+      return atom(powered?'<sup>'+contents+'</sup>':'('+contents+')');
+    });
+  }while(previous!==expression);
+  expression=expression.replace(new RegExp(String.raw`\{\{([^;{}]+);(${placeholder})\}\}`,'gu'),
+    (_,lower,upper)=>atom('<span class="math-limits"><span>'+render(upper)+'</span><span>'+render(lower)+'</span></span>'));
+  return render(fractions(expression));
+}
+
+// Keep mathematical runs together inside the surrounding Hebrew prose.
+function mathText(text){
+  const prose=/[א-ת]/u.test(text);
+  return text.split(/([\u0590-\u05ff]+)/u).map((part,index)=>{
+    if(index%2===1)return escapeText(part);
+    const match=part.match(/^(\s*[,.:;·]*\s*)(.*?)([\s,.:;·!?…]*)$/su);
+    if(!match)return escapeText(part);
+    const [,before,expression,after]=match;
+    if(!/[A-Za-z0-9√∞∫±−+…⇔⇒→]/u.test(expression))return escapeText(part);
+    return escapeText(before)+'<bdi dir="ltr" class="math-inline">'+mathExpression(expression+(prose?'':after.trimEnd()))+'</bdi>'+escapeText(prose?after.replace(/^(\s*)([.!?…]+)(?=\s|$)/u,'$1\u200F$2'):after.slice(after.trimEnd().length));
+  }).join('');
+}
+function learner(pose){
+  return '<div class="learner '+pose+'" aria-hidden="true"><i class="shadow"></i><i class="leg one"></i><i class="leg two"></i><i class="coat"></i><i class="hair"></i><i class="face"></i><i class="fringe"></i><i class="eye"></i><i class="book"></i></div>';
+}
+function sceneParticles(welcome){
+  const positions=welcome?[[22,36],[25,36],[28,38],[72,16],[75,17],[78,14],[31,39],[74,19],[24,39],[77,20]]:[[36,56],[43,50],[48,61],[57,47],[60,64],[48,42],[38,67],[55,58]];
+  const kind=welcome?'leaf':'firefly';
+  return '<div class="scene-particles">'+positions.map(([x,y],i)=>
+    '<i class="'+kind+'" style="--x:'+x+'%;--y:'+y+'%;--drift:'+((i%3-1)*36)+'px;--delay:'+(-i*1.91)+'s;--duration:'+(6+(i%4)*1.35)+'s"></i>').join('')+'</div>';
+}
+function scene(name){
+  const welcome=name==='garden';
+  const anchor='<div class="scene-anchor">'+learner(welcome?'seated':'standing')+
+    '<span class="thought thought-one">'+(welcome?'?':'eˣ')+'</span><span class="thought thought-two">'+(welcome?'·':'√')+'</span><span class="thought thought-three">✧</span></div>';
+  const image='<img alt="" src="'+sceneImages[name].image.src+'">';
+  return '<div class="scene scene-'+name+'" aria-hidden="true">'+
+    (welcome?image:'<div class="gate-plane">'+image+anchor+'</div>')+
+    '<div class="scene-wash"></div>'+sceneParticles(welcome)+(welcome?anchor:'')+'</div>';
+}
+function carousel(kind,center,label){
+  return '<div class="carousel" role="group" aria-label="'+label+'" data-carousel="'+kind+'">'+
+    '<button type="button" class="carousel-arrow left" data-slide="-1" aria-label="הקודם">‹</button>'+
+    center+'<button type="button" class="carousel-arrow right" data-slide="1" aria-label="הבא">›</button></div>';
+}
+function backButton(action,label){
+  return '<button type="button" class="round-back" '+action+' aria-label="'+label+'"><span aria-hidden="true">→</span></button>';
+}
+function topicLabel(){
+  return state.form==='471'?labels471[state.topic-5]:topics[state.topic];
+}
+function formPicker(){
+  return '<section class="form-picker" aria-labelledby="screen-title">'+
+    '<h1 id="screen-title" tabindex="-1">בחירת שאלון</h1>'+
+    [['471','כיתה י״א'],['472','שאלון שני']].map(([number,label])=>
+      '<button type="button" class="form-half form-'+number+'" data-form="'+number+'" aria-label="שאלון '+number+' · '+label+'">'+
+      '<span class="form-number">'+number+'</span><span class="form-label">'+label+'</span></button>').join('')+'</section>';
+}
+function render(){
+  document.body.dataset.palette=state.screen==='forms'?'split':state.form;
+  practiceTools.hidden=state.screen!=='practice';
+  const sceneKey=state.done&&state.screen==='practice'?'finished':state.screen;
+  const animate=lastScreen!==sceneKey;
+  lastScreen=sceneKey;
+  const screenClass='screen '+(animate?'screen-enter ':'');
+  if(state.screen==='forms'){
+    view.innerHTML=formPicker();
+    return;
+  }
+  if(state.screen==='welcome'){
+    const start='<button type="button" class="carousel-main play" data-screen="sessions">'+topicLabel()+'</button>';
+    view.innerHTML='<section class="'+screenClass+'welcome">'+scene('garden')+backButton('data-screen="forms"','חזרה לבחירת שאלון')+
+      '<div class="welcome-copy arrive"><h1 class="sr-only" tabindex="-1" id="screen-title">שלום דניאלה</h1>'+
+      carousel('topic',start,'בחירת נושא')+'</div></section>';
+    return;
+  }
+  if(state.screen==='sessions'){
+    const selectingYear=state.year===null;
+    const items=currentExams();
+    const examYears=yearsByTopic[state.topic];
+    const sessions=items.map((exam,index)=>exam.year===state.year
+      ?iconButton(examIcons[exam.slug.replace(/^\d+-/,'')],exam.name,'data-exam="'+index+'"'):'').join('');
+    const hasExams=items.length>0;
+    const back=hasExams&&!selectingYear?backButton('data-year=""','חזרה לבחירת שנה'):backButton('data-screen="welcome"','חזרה לפתיחה');
+    const yearSelector=hasExams?carousel('year','<button type="button" class="carousel-main" data-year="'+examYears[state.yearIndex]+'">'+examYears[state.yearIndex]+'</button>','בחירת שנה'):'';
+    view.innerHTML='<section class="'+screenClass+'sessions">'+scene('gate')+back+
+      '<div class="session-copy arrive"><h1 class="sr-only" id="screen-title" tabindex="-1">'+(selectingYear?'בחירת שנה':'בחירת מועד')+'</h1>'+
+      (hasExams?(selectingYear?yearSelector:'<div class="pick-grid exam-buttons" role="group" aria-label="מועד בחינה">'+sessions+'</div>'):
+        '<p class="muted unavailable">התרגול בנושא הזה יתווסף בהמשך.</p>')+'</div></section>';
+    return;
+  }
+  const exam=currentExams()[state.exam];
+  const tiles=exam.sections.map((_,i)=>'<span'+(i<=state.reached?' class="lit"':'')+'></span>').join('');
+  const progress='<div class="path" role="img" aria-label="סעיף '+(state.step+1)+' מתוך '+exam.sections.length+'"><div class="tiles">'+tiles+'</div>'+learner('tiny')+'</div>';
+  view.innerHTML='<section class="'+screenClass+'practice">'+progress+
+    (state.done?'<div class="panel finished arrive">'+learner('celebrating')+'<h1 id="screen-title" tabindex="-1">סיימת את השאלה!</h1>'+scoreText()+
+      iconButton('sessions','בחירת מועד נוסף','data-screen="sessions"')+'</div>':question(exam))+'</section>';
+  view.querySelectorAll('canvas[data-graph]').forEach(drawGraph);
+}
+function scoreText(){
+  const eligible=state.quiz.filter(Boolean).length;
+  if(!eligible)return '';
+  const correct=state.quiz.reduce((count,choices,index)=>count+(choices?.[state.answers[index]?.[0]]?.correct?1:0),0);
+  return '<p class="quiz-score"><strong dir="ltr">'+Math.round(correct*100/eligible)+'%</strong><span>'+correct+' מתוך '+eligible+' סעיפים עם בחירה</span></p>';
+}
+function isSolved(){
+  const lastAttempt=state.answers[state.step]?.at(-1);
+  return state.quiz[state.step]?.[lastAttempt]?.correct===true;
+}
+function answerChoices(){
+  const choices=state.quiz[state.step];
+  if(!choices)return '';
+  const attempts=state.answers[state.step]??[];
+  const options=choices.map(({text},index)=>{
+    const rejected=attempts.includes(index);
+    return '<button type="button" class="answer-choice'+(rejected?' incorrect':'')+'" data-choice="'+index+'"'+
+      (rejected?' disabled':'')+'>'+mathText(text)+'</button>';
+  }).join('');
+  const feedback=attempts.length?'<p id="choice-feedback" class="choice-feedback" role="status" tabindex="-1">עוד ניסיון?</p>':'';
+  return '<div class="quiz-options" role="group" aria-label="בחרי תשובה">'+options+'</div>'+feedback;
+}
+function question(exam){
+  const [letter,prompt,answer,calculation,explanation,graph]=exam.sections[state.step];
+  const context=exam.sections.slice(0,state.step).map(([part,text])=>'<details class="step"><summary>'+part+' · '+mathText(text)+'</summary><p class="muted">לפתרון של סעיף זה לחצו על הכפתור.</p>'+iconButton('next','פתח סעיף '+part,'data-step="'+exam.sections.findIndex(s=>s[0]===part)+'"')+'</details>').join('');
+  const finalAnswer=mathText(answer), working=mathText(calculation);
+  const formulaSteps=(solutionSteps.get(state.topic+':'+exam.slug+':'+letter)??[]).map(([formula,substitution])=>
+    '<div class="formula-step"><p><strong>נוסחה</strong> '+mathText(formula)+'</p><p><strong>הצבה</strong> '+mathText(substitution)+'</p></div>').join('');
+  const answerText=[formulaSteps+'<p>'+working+'</p>',
+    formulaSteps+'<p>'+mathText(explanation)+'</p><p>'+working+'</p><p><strong>'+finalAnswer+'</strong></p>'];
+  const solved=isSolved();
+  const mode=solved?1:state.mode;
+  const hint=mode===hintMode?'<div class="hint" aria-live="polite">'+mathText((exam.hints??sectionHints[exam.slug])[state.step])+'</div>':'';
+  const questionFigure={2:growthFigure,3:questionFigures,4:logarithmFigure,6:normalBell}[state.topic];
+  const vectorMode=mode===hintMode?'hint':mode===1?'solution':'question';
+  const vectorFigure=state.topic===1?vectorDiagram(exam,state.step,vectorMode):'';
+  const solutionFigure=mode===1?({4:()=>logarithmFigure(exam.slug,letter,true),7:()=>probabilityAid(exam.slug),8:()=>algebraSketch(exam.sketch),9:()=>state.step>=exam.sketchStart?algebraSketch(exam.sketch):''}[state.topic]?.()??''):'';
+  const selected=mode===null||mode===hintMode?'':'<div id="section-solution" class="solution" tabindex="-1" aria-live="polite">'+answerText[mode]+(graph?'<canvas id="plot" width="700" height="380" data-graph="'+graph+'" aria-label="גרף הפונקציה"></canvas>':'')+solutionFigure+'</div>';
+  const previous=state.step>0&&!solved?iconButton('previous','לסעיף הקודם','data-step="'+(state.step-1)+'"'):'';
+  const studyControls=solved?'':[['hint','רמז',hintMode],['calculation',modes[0],0],['explanation',modes[1],1]]
+    .filter(([, ,index])=>index!==0||state.topic!==1||state.quiz[state.step])
+    .map(([name,label,index])=>iconButton(name,label,'data-mode="'+index+'" aria-pressed="'+(mode===index)+'"')).join('');
+  const readyClass=mode===1?'advance ready':'advance';
+  const next=state.step<exam.sections.length-1
+    ?iconButton('next','לסעיף הבא','data-step="'+(state.step+1)+'"',readyClass)
+    :iconButton('finish','סיום השאלה','data-finish',readyClass);
+  return '<article class="panel"><h3 class="exam-heading">'+exam.name+' '+exam.year+' · '+exam.title+'</h3>'+
+  '<div class="context">'+mathText(exam.intro)+(exam.tables?regressionTables(exam.tables)+regressionScatter(exam):'')+'<p>'+mathText(exam.note)+'</p></div>'+
+  (context?'<details class="prior-sections"><summary>סעיפים קודמים</summary>'+context+'</details>':'')+'<div class="question" id="current" tabindex="-1"><h3>סעיף '+letter+'</h3><p>'+mathText(prompt)+'</p>'+(exam.points?geometryDiagram(exam):questionFigure?.(exam.slug,letter)??vectorFigure)+'</div>'+(!solved?answerChoices():'')+
+  ((state.topic===1||state.topic>=10)&&!state.quiz[state.step]&&mode===null?'<p class="muted">סעיף פתוח · אפשר לפתור במחברת.</p>':'')+hint+selected+
+  '<div class="section-tools" role="group" aria-label="כלים לסעיף">'+previous+studyControls+next+'</div></article>';
+}
+function questionFigures(slug,letter){
+  const options={
+    '2026-winter:א':['26w-di','26w-dii'],
+    '2026-summer-b:ה(1)':['26b-oi','26b-oii','26b-oiii','26babs'],
+    '2025-winter:א':['25w-di','25w-dii'],
+    '2025-summer-b:ג':['25b-d'],
+    '2024-winter:א':['24w-d','24w'],
+    '2023-summer-b:ג':['23b-di','23b-dii','23b-diii']
+  }[slug+':'+letter];
+  if(!options)return '';
+  return '<p class="muted" style="font-size:13px;margin-top:8px">איור סכמטי</p><div class="choices">'+options.map((key,i)=>'<figure><figcaption>'+
+    (options.length===1?'גרף הנגזרת':['I','II','III','IV'][i])+
+    '</figcaption><canvas width="700" height="380" data-graph="'+key+'" aria-label="איור לתרגיל"></canvas></figure>').join('')+'</div>';
+}
+function drawGraph(canvas){
+  const f26b=x=>(3*x*x-9)*Math.exp(x);
+  const e=Math.exp, l=Math.log, s=Math.sqrt;
+  const q=x=>(2*x*x-11*x+14)*e(4-x), a=x=>e(x)*(e(x)-6)**2;
+  const w=x=>(Math.log(x)-1)*(Math.log(x)-3);
+  const d26w=x=>28*x*(1-x*x)/e(x*x+3);
+  const d25w=x=>-2*(x+1)*(x-2)*e(1-2*x);
+  const d23b=x=>-(2*x-5)*(x-5)*e(4-x);
+  const graphs={
+    '25a':[x=>e(2*x)/(x-2)**2,-1,4.3,-80,1200,[3],2],
+    '25w':[x=>(x*x-2)*e(1-2*x),-1.55,4.4,-23,8,[-1,-s(2),0,s(2),2]],
+    '24b':[x=>e(2*x-1)/x**2,-2.5,2.7,-1,13,[1],0],
+    '24a':[x=>e(2*x)/(e(x)-3),-2,2.85,-10,30,[0,l(6)],l(3)],
+    '23b':[q,1.45,8,-6,12,[2,2.5,3.5,5]],
+    '23a':[a,-4,2.26,-4,47,[0,l(2),l(6)]],
+    '23aboth':[a,-4,2.26,-4,62,[l(3)],undefined,x=>e(3*x)],
+    '23w':[w,.2,30,-2,6,[e(1),e(2),e(3)]],
+    '23wabs':[x=>Math.abs(w(x)),.2,30,-.5,6,[e(1),e(2),e(3)]],
+    '26w-di':[d26w,-3,3,-.5,.5,[]],
+    '26w-dii':[x=>-d26w(x),-3,3,-.5,.5,[]],
+    '26b-oi':[x=>Math.abs((x-1)*e(.1*x))+1,-5,4,-1,12,[]],
+    '26b-oii':[x=>Math.abs(f26b(-x)),-2.1,7,-2,20,[]],
+    '26b-oiii':[x=>Math.abs((3*x*x-9)*e(-.35*x)),-4,5,-2,36,[]],
+    '25w-di':[d25w,-1.25,4,-14,16,[]],
+    '25w-dii':[x=>-d25w(x),-1.25,4,-14,16,[]],
+    '25b-d':[x=>e(2*x)*(e(x)-8)/(e(x)-4)**2,-1,2.7,-30,20,[l(8)],l(4)],
+    '24w':[x=>(x-4)**2*e(x-3),-1,5.15,-1,6,[]],
+    '24w-d':[x=>(x-4)*(x-2)*e(x-3),-1,5.15,-1,6,[]],
+    '23b-di':[x=>-d23b(x),1.6,8,-9,9,[]],
+    '23b-dii':[d23b,1.6,8,-9,9,[]],
+    '23b-diii':[x=>d23b(x)+3,1.6,8,-9,9,[]],
+    '26b':[f26b,-8,2.18,-19,10,[-3,-s(3),0,1,s(3)]],
+    '26babs':[x=>Math.abs(f26b(x)),-8,2.1,-2,20,[-3,-s(3),1,s(3)]],
+    '26a':[x=>(10-4*x)*e(2*x-1),-3,2.7,-30,47,[0,2,2.5]],
+    '26w':[x=>14*x*x/e(x*x+3),-3.5,3.5,-.035,.32,[-1,0,1]],
+    '25b':[x=>e(2*x)/(e(x)-4),-2,3,-12,32,[0,l(8)],l(4)]
+  };
+  const [f,min,max,low,high,points,asymptote,extra]=graphs[canvas.dataset.graph];
+  const ctx=canvas.getContext('2d'), X=x=>28+(x-min)/(max-min)*644,Y=y=>348-(y-low)/(high-low)*320;
+  function line(x1,y1,x2,y2){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+  ctx.direction='ltr';
+  ctx.strokeStyle='#8ca09c';line(28,Y(0),675,Y(0));if(min<=0&&max>=0)line(X(0),350,X(0),24);
+  ctx.fillStyle='#425956';ctx.font='18px Arial';ctx.fillText('x',681,Y(0)+4);ctx.fillText('y',X(0)+6,23);
+  if(asymptote!==undefined){ctx.setLineDash([6,6]);line(X(asymptote),28,X(asymptote),348);ctx.setLineDash([]);}
+  ctx.save();ctx.beginPath();ctx.rect(28,28,644,320);ctx.clip();
+  ctx.beginPath();ctx.strokeStyle='#197660';ctx.lineWidth=3;let previous;
+  for(let i=0;i<=800;i++){
+    const x=min+(max-min)*i/800;
+    const y=f(x);
+    if(!Number.isFinite(y)){previous=undefined;continue;}
+    if(previous===undefined||(previous<asymptote&&x>=asymptote))ctx.moveTo(X(x),Y(y));
+    else ctx.lineTo(X(x),Y(y));
+    previous=x;
+  }
+  ctx.stroke();
+  if(extra){ctx.beginPath();ctx.strokeStyle='#926021';ctx.setLineDash([7,5]);for(let i=0;i<=800;i++){const x=min+(max-min)*i/800;if(i===0)ctx.moveTo(X(x),Y(extra(x)));else ctx.lineTo(X(x),Y(extra(x)));}ctx.stroke();}
+  ctx.restore();
+  ctx.fillStyle='#146855';
+  for(const x of points){ctx.beginPath();ctx.arc(X(x),Y(f(x)),5,0,2*Math.PI);ctx.fill();ctx.fillText(Number(x.toFixed(2)),X(x)-12,Y(f(x))+(f(x)>high*.75?23:-9));}
+}
+function moveTo(screen){
+  state.screen=screen;
+  render();
+  window.scrollTo(0,0);
+  document.querySelector('#screen-title, #current')?.focus({preventScroll:true});
+}
+function slideCarousel(kind,direction){
+  const key=kind==='topic'?'topic':'yearIndex';
+  const topicIds=state.form==='471'?topics471:topics.map((_,index)=>index);
+  const length=kind==='topic'?topicIds.length:yearsByTopic[state.topic].length;
+  const current=kind==='topic'?topicIds.indexOf(state.topic):state[key];
+  state[key]=kind==='topic'?topicIds[(current+direction+length)%length]:(current+direction+length)%length;
+  if(kind==='topic'){state.year=null;state.yearIndex=0;}
+  render();
+}
+let swipeStart;
+let ignoreClickUntil=0;
+document.addEventListener('pointerdown',event=>{
+  const carousel=event.target.closest('[data-carousel]');
+  if(carousel&&event.isPrimary&&event.button===0)swipeStart={kind:carousel.dataset.carousel,x:event.clientX,y:event.clientY};
+});
+document.addEventListener('pointercancel',()=>{swipeStart=undefined;});
+document.addEventListener('pointerup',event=>{
+  if(!swipeStart||!event.isPrimary)return;
+  const {kind,x,y}=swipeStart;
+  swipeStart=undefined;
+  const dx=event.clientX-x;
+  if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(event.clientY-y)*1.25)return;
+  ignoreClickUntil=performance.now()+380;
+  slideCarousel(kind,Math.sign(dx));
+});
+document.addEventListener('click',event=>{
+  const target=event.target.closest('button[data-form],button[data-dialog],button[data-screen],button[data-finish],button[data-slide],button[data-year],button[data-exam],button[data-step],button[data-mode],button[data-choice]');
+  if(!target||target.disabled)return;
+  if(event.detail&&target.closest('[data-carousel]')&&performance.now()<ignoreClickUntil)return;
+  const {form,dialog,screen,finish,slide,year,exam,step,mode,choice}=target.dataset;
+  if(form){
+    Object.assign(state,{form,topic:form==='471'?5:3,year:null,yearIndex:0,exam:null,done:false});
+    const destination='welcome';
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+      moveTo(destination);
+      return;
+    }
+    const picker=target.closest('.form-picker');
+    picker.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+    picker.dataset.selected=form;
+    setTimeout(()=>moveTo(destination),420);
+    return;
+  }
+  if(dialog){
+    if(dialog==='study-guide')renderGuide();
+    if(dialog==='formula-sheet')renderFormulaSheet();
+    if(dialog==='vector-diagram-dialog'){
+      const mode=isSolved()||state.mode===1?'solution':state.mode===hintMode?'hint':'question';
+      document.querySelector('#vector-diagram-large').innerHTML=vectorDiagram(currentExams()[state.exam],state.step,mode,true);
+    }
+    document.getElementById(dialog).showModal();
+    return;
+  }
+  if(slide!==undefined){
+    slideCarousel(target.closest('[data-carousel]').dataset.carousel,Number(slide));
+    document.querySelector('[data-slide="'+slide+'"]')?.focus({preventScroll:true});
+    return;
+  }
+  if(screen){
+    if(screen==='sessions'&&state.screen==='welcome'){
+      const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(motion)view.querySelector('.welcome').classList.add('depart');
+      view.querySelector('.carousel').querySelectorAll('button').forEach(control=>{control.disabled=true;});
+      const transition=motion?new Promise(resolve=>setTimeout(resolve,280)):Promise.resolve();
+      Promise.all([sceneImages.gate.ready,transition]).then(()=>moveTo(screen));
+    }else moveTo(screen);
+    return;
+  }
+  if(finish!==undefined){
+    state.done=true;
+    render();
+    window.scrollTo(0,0);
+    document.querySelector('#screen-title')?.focus({preventScroll:true});
+    return;
+  }
+  if(choice!==undefined){
+    const choices=state.quiz[state.step];
+    const picked=Number(choice);
+    const attempts=state.answers[state.step]??[];
+    if(choices?.[picked]&&!attempts.includes(picked)&&!isSolved()){
+      state.answers[state.step]=[...attempts,picked];
+      render();
+      if(isSolved())document.querySelector('#section-solution')?.focus();
+      else document.querySelector('#choice-feedback')?.focus({preventScroll:true});
+    }
+    return;
+  }
+  if(year!==undefined){
+    state.year=year===''?null:Number(year);
+    render();
+    document.querySelector('#screen-title')?.focus({preventScroll:true});
+    return;
+  }
+  if(exam!==undefined){
+    Object.assign(state,{exam:Number(exam),step:0,mode:null,reached:0,done:false,answers:[],quiz:prepareQuiz(currentExams()[Number(exam)])});
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const stage=view.querySelector('.sessions');
+      stage.classList.add('crossing');
+      stage.querySelectorAll('button').forEach(control=>{control.disabled=true;});
+      setTimeout(()=>moveTo('practice'),360);
+    }else moveTo('practice');
+    return;
+  }
+  if(step!==undefined){
+    state.step=Number(step);
+    state.reached=Math.max(state.reached,state.step);
+    state.mode=null;
+    render();
+    document.querySelector('#current')?.focus();
+    return;
+  }
+  const index=Number(mode);
+  state.mode=state.mode===index?null:index;
+  render();
+  document.querySelector('[data-mode="'+index+'"]')?.focus();
+});
+render();
+
+const formulas = [
+ ['סדרות',['חשבונית: aₙ=a₁+(n−1)d','Sₙ=[[n(a₁+aₙ)|2]]','הנדסית: aₙ=a₁qⁿ⁻¹','Sₙ=[[a₁(qⁿ−1)|q−1]] כאשר q≠1; אם q=1, אז Sₙ=na₁']],
+ ['גדילה ודעיכה',['M(t)=M₀qᵗ','גדילה: q=1+[[p|100]]','דעיכה: q=1−[[p|100]]','t=[[ln M − ln M₀|ln q]] כאשר q>0 ו־q≠1']],
+ ['וקטורים במרחב',['u·v=u₁v₁+u₂v₂+u₃v₃','|u|=√(u₁²+u₂²+u₃²)','cos θ=[[u·v|‖u‖·‖v‖]]','S=[[ab sin θ|2]] · שטח משולש','V=[[Bh|3]] · נפח פירמידה','V=Bh · נפח מנסרה']],
+ ['כללי גזירה',['(uv)′=u′v+uv′','([[u|v]])′=[[u′v−uv′|v²]]','(f(g(x)))′=f′(g(x))g′(x)','(e^u)′=u′e^u','(a^u)′=u′a^u ln a','(ln u)′=[[u′|u]] כאשר u>0']],
+ ['אינטגרלים',['∫e^(ax+b) dx=[[e^(ax+b)|a]]+C כאשר a≠0','∫u′e^u dx=e^u+C','∫[[u′|u]] dx=ln|u|+C','∫ₐᵇ f′(x)dx=f(b)−f(a)','שטח בין גרפים: אינטגרל של עליונה פחות תחתונה בכל קטע.']],
+ ['חזקות ולוגריתמים',['aᵐ·aⁿ=aᵐ⁺ⁿ','a⁻ⁿ=[[1|aⁿ]]','ln(uv)=ln u+ln v','ln([[u|v]])=ln u−ln v','ln(uʳ)=r ln u','eˣ=y ⇔ x=ln y כאשר y>0']]
+];
+function exampleDisclosure(examples){
+  return '<details class="examples"><summary>דוגמאות</summary><ol>'+examples.map(example=>'<li>'+mathText(example)+'</li>').join('')+'</ol></details>';
+}
+function renderFormulaSheet(){
+  const normal=state.topic===6;
+  const regression=state.topic===5;
+  const probability=state.topic===7;
+  const algebra=state.topic===8;
+  const roots=state.topic===9;
+  const geometry=state.topic===10;
+  const circles=state.topic===11;
+  const optimization=state.topic===12;
+  document.querySelector('#sheet-title').textContent='דף נוסחאות · '+state.form;
+  document.querySelector('#sheet-content').innerHTML='<div class="sheet-grid">'+(optimization?optimizationFormulas:circles?circleFormulas:geometry?geometryFormulas:roots?rootFormulas:algebra?algebraFormulas:probability?probabilityFormulas:normal?normalFormulas:regression?regressionFormulas:formulas).map(([title,rows],groupIndex)=>
+    '<section><h3>'+title+'</h3><ul>'+rows.map((row,formulaIndex)=>
+      '<li>'+mathText(row)+(regression||normal||probability||algebra||roots||geometry||circles||optimization?'':exampleDisclosure(formulaExamples[groupIndex][formulaIndex]))+'</li>').join('')+'</ul></section>').join('')+'</div>'+(normal?normalTable():'');
+}
+function renderGuide(){
+  const [title,entries]={
+    0:['דגשים לסדרות',sequenceGuidance],
+    1:['דגשים לווקטורים',vectorGuidance],
+    2:['דגשים לגדילה ודעיכה',growthGuidance],
+    4:['דגשים לפונקציות לוגריתמיות',logarithmGuidance],
+    5:['דגשים למתאם ורגרסיה',regressionGuidance],
+    6:['דגשים להתפלגות נורמלית',normalGuidance],
+    7:['דגשים להסתברות',probabilityGuidance],
+    8:['דגשים לפולינומים ופונקציות מנה',algebraGuidance],
+    9:['דגשים לחקירת פונקציות שורש',rootGuidance],
+    10:['דגשים לגאומטריה בלי מעגל',geometryGuidance],
+    11:['דגשים לגאומטריה עם מעגל',circleGuidance],
+    12:['דגשים לבעיות קיצון',optimizationGuidance]
+  }[state.topic]??['דגשים לחקירה',guidance];
+  document.querySelector('#guide-title').textContent=title;
+  document.querySelector('#guide-content').innerHTML='<div class="sheet-grid">'+entries.map(([title,detail,examples])=>
+  '<section><h3>'+title+'</h3><p>'+mathText(detail)+'</p>'+exampleDisclosure(examples)+'</section>').join('')+'</div>';
+}
+
+const soundButton=document.querySelector('#sound-toggle');
+soundButton.insertAdjacentHTML('afterbegin',icon('sound'));
+function renderSoundButton(){
+  soundButton.setAttribute('aria-pressed',String(ambience.enabled));
+  soundButton.querySelector('span').textContent=ambience.enabled?'מוזיקה פעילה':'מוזיקה';
+}
+soundButton.addEventListener('click',()=>{
+  ambience.toggle();
+  renderSoundButton();
+});
+document.addEventListener('click',event=>{
+  if(!soundButton.contains(event.target))ambience.start();
+},true);
+renderSoundButton();
