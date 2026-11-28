@@ -158,7 +158,7 @@ function regressionTables(tables){
 }
 
 function regressionScatter(exam){
-  if(!['2026-summer-b','2025-winter','2024-summer-a'].includes(exam.slug))return '';
+  if(!exam.random&&!['2026-summer-b','2025-winter','2024-summer-a'].includes(exam.slug))return '';
   const [[xs,ys]]=exam.tables;
   const minX=Math.min(...xs), maxX=Math.max(...xs);
   const minY=Math.min(...ys), maxY=Math.max(...ys);

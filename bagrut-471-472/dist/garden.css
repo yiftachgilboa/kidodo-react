@@ -423,7 +423,10 @@ body:has(.welcome,.sessions) .game-header .bar { justify-content:flex-end }
   inline-size:100%;block-size:49px;
   background:linear-gradient(150deg,#fff0cb,#ffc5a5);border-color:#fff9;
 }
-.exam-buttons .icon-button svg { width:34px;height:34px }
+.exam-buttons { --session-icon-size:30px }
+.exam-buttons:has(> :nth-child(4):last-child) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.exam-buttons .icon-button svg { width:var(--session-icon-size);height:var(--session-icon-size) }
+.exam-buttons .icon-button .icon-twoSuns { width:calc(2 * var(--session-icon-size));max-width:none;flex:none }
 .section-tools { margin-top:15px }
 .section-tools .icon-button,.practice .step .icon-button {
   background:transparent;border-color:transparent;
