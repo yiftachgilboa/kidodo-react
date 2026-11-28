@@ -157,17 +157,18 @@ function scene(name){
     (welcome?image:'<div class="gate-plane">'+image+anchor+'</div>')+
     '<div class="scene-wash"></div>'+sceneParticles(welcome)+(welcome?anchor:'')+'</div>';
 }
-function carousel(kind,label){
+function carouselLabels(kind){
   const isTopic=kind==='topic';
   const labels=isTopic?(state.form==='471'?labels471:topics):yearsByTopic[state.topic];
   const index=isTopic?(state.form==='471'?state.topic-5:state.topic):state.yearIndex;
-  const texts=[-1,0,1].map(offset=>{
-    const text=labels[(index+offset+labels.length)%labels.length];
-    return '<span dir="rtl" class="carousel-text">'+text+'</span>';
-  }).join('');
-  const action=isTopic?'data-screen="sessions"':'data-year="'+labels[index]+'"';
+  return [-1,0,1].map(offset=>labels[(index+offset+labels.length)%labels.length]);
+}
+function carousel(kind,label){
+  const labels=carouselLabels(kind);
+  const texts=labels.map(text=>'<span dir="rtl" class="carousel-text">'+text+'</span>').join('');
+  const action=kind==='topic'?'data-screen="sessions"':'data-year="'+labels[1]+'"';
   return '<div class="carousel" role="group" aria-label="'+label+'" data-carousel="'+kind+'">'+
-    '<button type="button" class="carousel-main" '+action+' aria-label="'+labels[index]+'">'+
+    '<button type="button" class="carousel-main" '+action+' aria-label="'+labels[1]+'">'+
     '<span class="carousel-viewport" aria-hidden="true"><span class="carousel-track">'+texts+'</span></span></button></div>';
 }
 function backButton(action,label){
@@ -383,7 +384,7 @@ function slideCarousel(carousel,direction){
   const kind=carousel.dataset.carousel;
   const track=carousel.querySelector('.carousel-track');
   const offset=track.children[1].offsetLeft-track.children[0].offsetLeft;
-  const focused=carousel.contains(document.activeElement);
+  let animation;
   const select=()=>{
     if(!carousel.isConnected)return;
     if(kind==='topic'){
@@ -395,14 +396,29 @@ function slideCarousel(carousel,direction){
       const length=yearsByTopic[state.topic].length;
       state.yearIndex=(state.yearIndex+direction+length)%length;
     }
-    render();
-    if(focused)view.querySelector('.carousel-main')?.focus({preventScroll:true});
+    const labels=carouselLabels(kind);
+    const button=carousel.querySelector('.carousel-main');
+    Array.from(track.children).forEach((label,index)=>{label.textContent=labels[index];});
+    button.setAttribute('aria-label',labels[1]);
+    if(kind==='year'){
+      button.dataset.year=labels[1];
+    }else{
+      const dice=view.querySelector('[data-category-roll]');
+      dice.title='שאלת בגרות אקראית · '+topicLabel();
+      dice.setAttribute('aria-label',dice.title);
+    }
+    carousel.style.removeProperty('--drag');
+    animation?.cancel();
+    // Commit the centered track before restoring transitions for the next drag.
+    getComputedStyle(track).transform;
+    delete carousel.dataset.sliding;
   };
   if(matchMedia('(prefers-reduced-motion: reduce)').matches){select();return;}
   carousel.dataset.sliding='true';
   const from=getComputedStyle(track).transform;
-  track.animate([{transform:from},{transform:'translateX(calc(var(--track-center) + '+(-direction*offset)+'px))'}],
-    {duration:320,easing:'cubic-bezier(.2,.75,.25,1)',fill:'forwards'}).onfinish=select;
+  animation=track.animate([{transform:from},{transform:'translateX(calc(var(--track-center) + '+(-direction*offset)+'px))'}],
+    {duration:320,easing:'cubic-bezier(.2,.75,.25,1)',fill:'forwards'});
+  animation.onfinish=select;
 }
 let swipeStart;
 let ignoreClickUntil=0;
