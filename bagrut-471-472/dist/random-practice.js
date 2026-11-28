@@ -257,15 +257,161 @@ function randomExponential({rate,peak}){
   };
 }
 
+const randomVectorSets=[3,6,9,12].flatMap(length=>
+  [2,5,7].map(height=>({length,height})));
+
+function randomVector({length,height}){
+  const diagonal=5*length/3;
+  // Use matching multiples of a 3–4–5 triangle in the horizontal base.
+  const width=4*length/3;
+  const volume=length*width*height;
+  return {
+    title:'וקטורים בתיבה',
+    intro:`בתיבה ABCDA′B′C′D′ נתון A(0,0,0), B(${length},0,0), D(0,${width},0), A′(0,0,${height}).`,
+    shape:'box',points:{},arrows:[['A>C','A>C'],['A>C B>C','A>C B>C'],['A>B A>D A>A′','A>B A>D A>A′']],
+    rows:[
+      regItem('מהם רכיבי הווקטור מ־A ל־C?',`(${length},${width},0)`,`AC=(${length},0,0)+(0,${width},0)`,
+        'בתחתית התיבה הצלעות BC ו־AD שוות ומקבילות באותו כיוון. מחברים את הווקטורים לאורך המסלול מ־A דרך B אל C.',
+        [`(${width},${length},0)`,`(${length},${width},${height})`],'חברו את הווקטור מ־A ל־B עם הווקטור מ־B ל־C.',
+        [['AC=AB+BC',`AC=(${length},0,0)+(0,${width},0)`]]),
+      regItem('מהו אורך האלכסון AC?',String(diagonal),`|AC|=${diagonal}`,
+        'אורך וקטור הוא שורש סכום ריבועי הרכיבים שלו.',
+        [String(length+width),String(width)],'השתמשו ברכיבים שמצאתם בסעיף הקודם.',
+        [['|u|=√(u₁²+u₂²+u₃²)',`|AC|=√(${length}²+${width}²+0²)`]]),
+      regItem('מהו נפח התיבה?',String(volume),`V=${volume}`,
+        'כופלים את שטח הבסיס בגובה התיבה.',
+        [String(volume/2),String(volume*2)],'בסיס התיבה הוא מלבן.',
+        [['V=Bh',`V=(${length}·${width})·${height}`]])
+    ]
+  };
+}
+
+const randomRootSets=[1,2,3,4,5].flatMap(start=>
+  [2,3,4,5].map(k=>({start,k})));
+
+function randomRoot({start,k}){
+  const first=start+(k-1)**2, second=start+(k+1)**2, min=start+k*k;
+  const expression=`x−${start}−${2*k}√(x−${start})+${k*k-1}`;
+  return {
+    title:'חקירת פונקציית שורש',
+    intro:`נתונה הפונקציה f(x)=${expression}.`,
+    rows:[
+      regItem('מהו תחום ההגדרה?',`x≥${start}`,`x−${start}≥0 ⇒ x≥${start}`,
+        'הביטוי שבתוך השורש יכול להיות אפס או חיובי.',
+        [`x>${start}`,`x≤${start}`],'הציבו את הביטוי שבתוך השורש בתנאי ההגדרה.',
+        [['u≥0',`x−${start}≥0`]]),
+      regItem('מהן נקודות החיתוך עם ציר x?',`(${first},0), (${second},0)`,
+        `u=${k-1} או u=${k+1} ⇒ x=${first} או x=${second}`,
+        'מסמנים את השורש ב־u. המשוואה הריבועית הופכת לריבוע מושלם פחות 1. שני הפתרונות אי־שליליים ולכן מתאימים לשורש.',
+        [`(${start},0), (${second},0)`,`(${min},0) בלבד`],'סמנו u כשורש ובטאו את x באמצעות u.',
+        [['f(x)=0',`0=u²−${2*k}u+${k*k-1}=(u−${k})²−1`],[`x=${start}+u²`,`x=${start}+(${k-1})² או x=${start}+(${k+1})²`]]),
+      regItem('מהי נקודת המינימום של הפונקציה?',`(${min},−1)`,
+        `√(x−${start})=${k} ⇒ x=${min}`,
+        'הנגזרת שלילית לפני הנקודה וחיובית אחריה. הצבה בפונקציה נותנת גובה מינוס 1.',
+        [`(${first},0)`,`(${min},1)`],'גזרו בתחום הפתוח ואפסו את הנגזרת.',
+        [[rootDerivative,`f′(x)=1−[[${2*k}|2√(x−${start})]]`],
+         [`f(x)=${expression}`,`f(${min})=${min}−${start}−${2*k}·${k}+${k*k-1}`]])
+    ]
+  };
+}
+
+const randomGeometrySets=[2,3,4,5,6].flatMap(scale=>
+  [1,2,3,4].map(shift=>({scale,shift})));
+
+function randomGeometry({scale,shift}){
+  const w=3*scale,h=4*scale,end=shift+w,area=w*h/2;
+  return {
+    title:'משולש ישר זווית במערכת צירים',
+    intro:`נתונות הנקודות A(${shift},0), B(${end},0), C(${end},${h}).`,
+    points:{A:[shift,0],B:[end,0],C:[end,h]},paths:['ABCA'],
+    rows:[
+      regItem('מהו אורך AC?',String(5*scale),`AC=${5*scale}`,
+        'הצלעות AB ו־BC מאונכות. משתמשים בהפרשים האופקי והאנכי בנוסחת המרחק.',
+        [String(w+h),String(h)],'חשבו את ההפרשים בקואורדינטות של A ושל C.',
+        [[geometryKeys.D,`AC=√((${end}−${shift})²+(${h}−0)²)`]]),
+      regItem('מהו שיפוע AC?','[[4|3]]',`m=[[${h}|${w}]]=[[4|3]]`,
+        'מחלקים שינוי אנכי בשינוי אופקי באותו סדר של נקודות.',
+        ['[[3|4]]','[[−4|3]]'],'כתבו את הפרש הגבהים במונה.',
+        [[geometryKeys.M,`m=[[${h}−0|${end}−${shift}]]`]]),
+      regItem('מהו שטח המשולש ABC?',String(area),`S=${area}`,
+        'הבסיס AB אופקי והגובה BC אנכי, ולכן הם הבסיס והגובה המתאימים.',
+        [String(area*2),String(area/2)],'אל תשכחו לחלק את מכפלת הניצבים בשתיים.',
+        [[geometryKeys.A,`S=[[${w}·${h}|2]]`]])
+    ]
+  };
+}
+
+const randomCircleSets=[2,3,4,5,6].flatMap(radius=>
+  [1,2,3,4].map(center=>({radius,center})));
+
+function randomCircle({radius,center}){
+  const right=center+radius, left=center-radius, height=radius+1;
+  return {
+    title:'מעגל · קוטר ומשיק',
+    intro:`הקטע AB הוא קוטר במעגל. נתון A(${regNumber(left)},${height}), B(${right},${height}).`,
+    points:{M:[center,height],A:[left,height],B:[right,height]},
+    radius,paths:['AB'],
+    rows:[
+      regItem('מהם שיעורי מרכז המעגל M?',`(${center},${height})`,`M=(${center},${height})`,
+        'מרכז המעגל הוא אמצע הקוטר. ממוצעים את שיעורי הקצוות.',
+        [`(${right},${height})`,`(0,${height})`],'השתמשו בנוסחת אמצע קטע.',
+        [[geometryKeys.C,`M=([[${regNumber(left)}+${right}|2]],[[${height}+${height}|2]])`]]),
+      regItem('מהי משוואת המעגל?',`(x−${center})²+(y−${height})²=${radius**2}`,
+        `r=[[${right}−(${regNumber(left)})|2]]=${radius}`,
+        'הרדיוס שווה למחצית הקוטר. מציבים את המרכז ואת ריבוע הרדיוס.',
+        [`(x+${center})²+(y+${height})²=${radius**2}`,`(x−${center})²+(y−${height})²=${radius}`],
+        'חשבו את אורך הקוטר ואז חלקו בשתיים.',
+        [[circleEquation,`(x−${center})²+(y−${height})²=(${radius})²`]]),
+      regItem('מהי משוואת המשיק בנקודה B?',`x=${right}`,`m_MB=0`,
+        'הרדיוס MB אופקי. המשיק מאונך לרדיוס ולכן אנכי, ושיעור ה־x שלו קבוע ושווה לזה של B.',
+        [`y=${height}`,`x=${center}`],'המשיק מאונך לרדיוס בנקודת ההשקה.',
+        [['x=x_B',`x=${right}`]])
+    ]
+  };
+}
+
+const randomOptimizationSets=[20,24,28,32,36,40,44,48].map(perimeter=>({perimeter}));
+
+function randomOptimization({perimeter}){
+  const half=perimeter/2, side=half/2;
+  return {
+    title:'שטח מקסימלי של מלבן',
+    intro:`מקיפים חלקת גינה מלבנית בגדר שאורכה ${perimeter} מטרים. אורך אחת הצלעות הוא x מטרים.`,
+    rows:[
+      regItem('מה אורך הצלע הסמוכה?',`${half}−x`,`x+y=${half}`,
+        'מחלקים את ההיקף בשתיים ומחסרים את הצלע הנתונה.',
+        [`${perimeter}−x`,`${half}+x`],'ההיקף כולל פעמיים כל אחת משתי הצלעות.',
+        [[optimizationRules.P,`${perimeter}=2(x+y)`]]),
+      regItem('מהו שטח המלבן כפונקציה של x?',`x(${half}−x)`,`S(x)=${half}x−x²`,
+        'כופלים שתי צלעות סמוכות. נדרש ששני האורכים יהיו חיוביים.',
+        [`2x(${half}−x)`,`x(${perimeter}−x)`],'הציבו בביטוי לשטח את הצלע שמצאתם.',
+        [[optimizationRules.R,`S(x)=x·(${half}−x), 0<x<${half}`]]),
+      regItem('עבור איזה ערך של x מתקבל השטח הגדול ביותר?',String(side),`S′(x)=${half}−2x ⇒ x=${side}`,
+        'לפני הערך הזה הנגזרת חיובית ואחריו היא שלילית. לכן זהו מקסימום בתחום.',
+        [String(half),String(side/2)],'גזרו את פונקציית השטח ובדקו שינוי סימן.',
+        [['S′(x)=0',`${half}−2x=0`]]),
+      regItem('מהו השטח הגדול ביותר במטרים רבועים?',String(side**2),`S(${side})=${side**2}`,
+        'מציבים את אורך הצלע בפונקציית השטח. במקרה הזה שתי הצלעות שוות.',
+        [String(side**2*2),String(side**2/2)],'בדקו מה אורך הצלע השנייה בנקודת הקיצון.',
+        [[`S(x)=x(${half}−x)`,`S(${side})=${side}(${half}−${side})`]])
+    ]
+  };
+}
+
 const randomPracticeSets={
   0:{form:'472',source:'קיץ 2026 מועד ב׳ · שאלה 1',sets:randomSequenceSets,generate:randomSequence},
+  1:{form:'472',sets:randomVectorSets,generate:randomVector},
   2:{form:'472',source:'חורף 2026 · שאלה 3',sets:randomGrowthSets,generate:randomGrowth},
   3:{form:'472',source:'קיץ 2026 מועד א׳ · שאלה 4',sets:randomExponentialSets,generate:randomExponential},
   4:{form:'472',source:'חורף 2026 · שאלה 5',sets:randomLogSets,generate:randomLog},
   5:{form:'471',source:'קיץ 2026 מועד ב׳ · שאלה 2',sets:randomRegressionSets,generate:randomRegression},
   6:{form:'471',source:'חורף 2026 · שאלה 1',sets:randomNormalSets,generate:randomNormal},
   7:{form:'471',source:'קיץ 2026 מועד ב׳ · שאלה 3',sets:randomProbabilitySets,generate:randomProbability},
-  8:{form:'471',source:'קיץ 2026 מועד ב׳ · שאלה 6',sets:randomRationalSets,generate:randomRational}
+  8:{form:'471',source:'קיץ 2026 מועד ב׳ · שאלה 6',sets:randomRationalSets,generate:randomRational},
+  9:{form:'471',source:'קיץ 2026 מועד ב׳ · שאלה 7',sets:randomRootSets,generate:randomRoot},
+  10:{form:'471',sets:randomGeometrySets,generate:randomGeometry},
+  11:{form:'471',sets:randomCircleSets,generate:randomCircle},
+  12:{form:'471',sets:randomOptimizationSets,generate:randomOptimization}
 };
 const lastRandomIndex={};
 function randomPractice(topic){
@@ -284,5 +430,5 @@ function randomPractice(topic){
     return [letter,prompt,answer,working,explanation];
   });
   return {...exam,slug:'random-'+topic,random:true,sections,alternatives,hints,steps,
-    note:'שאלון '+form+' · תרגול עם נתונים חדשים על בסיס '+source};
+    note:'שאלון '+form+(source?' · תרגול עם נתונים חדשים על בסיס '+source:' · תרגיל לתרגול')};
 }
