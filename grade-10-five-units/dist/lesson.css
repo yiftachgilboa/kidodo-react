@@ -1,0 +1,18 @@
+.sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap }
+.path-button { margin-top:18px;min-height:44px }
+.lesson-back { background:white;color:var(--plum);font-size:23px }
+.welcome-copy .lesson-back { margin-bottom:16px }
+.lesson-practice .practice-banner {
+  display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:12px;border-radius:15px;
+  color:#fff;background:linear-gradient(#39294caa,#39294ccc),url("gate.webp") center 54% / cover;
+  font-weight:700;
+}
+.lesson-progress { display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:14px }
+progress { display:block;width:100%;height:9px;margin-top:6px;accent-color:#865ca1 }
+.lesson-practice .question { font-size:clamp(21px,4vw,31px);line-height:1.45;letter-spacing:normal }
+.lesson-equation { direction:ltr;text-align:center;font-size:clamp(16px,4vw,23px);overflow-x:auto }
+.lesson-equation .math { white-space:nowrap }
+.lesson-practice .step { scroll-margin-block:16px }
+.lesson-practice .step:focus { outline:2px solid #327d71 }
+.lesson-practice button,.finished button { min-height:44px }
+.finished button { margin:12px 4px 0 }
