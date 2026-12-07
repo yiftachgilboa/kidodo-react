@@ -1,3 +1,4 @@
+import { exerciseStatus, sectionsFor, worksheetScore } from './answers.js';
 import { highlights } from './highlights.js';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,13 +9,19 @@ import './styles.css';
 
 const worksheets = Object.values(import.meta.glob('./content/*.json', { eager: true, import: 'default' }))
   .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
-const progressKey = 'kidodo.worksheets.progress.v1';
+const progressKey = 'kidodo.worksheets.progress.v2';
+const legacyProgressKey = 'kidodo.worksheets.progress.v1';
 const dateFormat = new Intl.DateTimeFormat('he-IL', { dateStyle: 'long', timeZone: 'UTC' });
 
 function readProgress() {
   try {
     const saved = JSON.parse(localStorage.getItem(progressKey));
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+    const legacy = JSON.parse(localStorage.getItem(legacyProgressKey)) ?? {};
+    return Object.fromEntries(worksheets.map(sheet => [sheet.id, Object.fromEntries(
+      sheet.exercises.filter(exercise => Array.isArray(legacy[sheet.id]) && legacy[sheet.id].includes(exercise.number))
+        .map(exercise => [exercise.number, sectionsFor(sheet, exercise).map(() => ({ done: true, helped: true }))])
+    )]));
   } catch {
     return {};
   }
@@ -109,15 +116,17 @@ function Celebration() {
   })}</div>;
 }
 
-function Exercise({ sheet, exercise, complete, onComplete }) {
+function Exercise({ sheet, exercise, section, part, result, status, onAnswer, onHelp, onRetry, onNext, nextLabel }) {
+  const complete = !!result.done;
+  const wrong = result.wrong ?? [];
+  const rotation = (exercise.number + part) % 3;
+  const options = section.options?.map((_, index) => (rotation + index) % 3);
   const [mode, setMode] = useState('');
   const [revealed, setRevealed] = useState(0);
   const [focus, setFocus] = useState(-1);
   const [rule, setRule] = useState('');
   const [celebrate, setCelebrate] = useState(false);
-  const index = sheet.exercises.indexOf(exercise);
-  const next = sheet.exercises[index + 1];
-  const active = mode === 'solution' ? exercise.steps[focus]?.[3] : [];
+  const active = mode === 'solution' ? section.steps[focus]?.[3] : [];
   function reveal(count) {
     setMode('solution');
     setRevealed(count);
@@ -126,16 +135,34 @@ function Exercise({ sheet, exercise, complete, onComplete }) {
   return <>
     <div className="row spread chapter">
       <a href={routeFor(sheet)}>כל התרגילים</a>
-      <button onClick={() => setRule('all')}>דף נוסחאות</button>
+      <button onClick={() => { onHelp(); setRule('all'); }}>דף נוסחאות</button>
     </div>
     <div className="practice">
       <section className="surface question">
         <h2>תרגיל {exercise.number}</h2>
-        {exercise.prompt.map(line => <p key={line}><MathText text={line} /></p>)}
+        {exercise.prompt.map(line => {
+          const label = ['א.', 'ב.', 'ג.'][part];
+          return !/^[א-ג]\. /.test(line) || line.startsWith(label)
+            ? <p key={line}><MathText text={line} /></p> : null;
+        })}
+        {options && <div className="answer-options" role="group" aria-label="בחירת תשובה">
+          {options.map(index => <button key={index}
+            className={complete && index === 0 ? 'answer-correct' : wrong.includes(index) ? 'answer-wrong' : ''}
+            disabled={complete || wrong.includes(index)} onClick={() => {
+              onAnswer(index);
+              if (index === 0 && !result.helped && !wrong.length) setCelebrate(true);
+            }}>
+            <MathText text={section.options[index]} />
+            {complete && index === 0 && <span aria-label="תשובה נכונה"> ✓</span>}
+          </button>)}
+        </div>}
+        {options && (complete || wrong.length > 0) && <p role="status" className="answer-feedback">
+          {complete ? 'תשובה נכונה!' : 'כדאי לנסות תשובה אחרת.'}
+        </p>}
         <div className="row practice-actions">
           <button aria-pressed={mode === 'think'} onClick={() => setMode('think')}>לחשוב</button>
-          <button aria-pressed={mode === 'hint'} onClick={() => setMode('hint')}>רמז</button>
-          <button aria-pressed={mode === 'solution'} onClick={() => reveal(Math.max(revealed, 1))}>הסבר</button>
+          <button aria-pressed={mode === 'hint'} onClick={() => { onHelp(); setMode('hint'); }}>רמז</button>
+          <button aria-pressed={mode === 'solution'} onClick={() => { onHelp(); reveal(Math.max(revealed, 1)); }}>הסבר</button>
         </div>
         {mode === 'think' && <textarea aria-label="מקום לטיוטה" autoFocus placeholder="מה נתון? מה אפשר להסיק ממנו?" />}
         {mode === 'hint' && <p className="hint"><MathText text={exercise.hint} /></p>}
@@ -145,10 +172,10 @@ function Exercise({ sheet, exercise, complete, onComplete }) {
       </section>}
     </div>
     {mode === 'solution' && <section className="surface solution">
-      <h2>{exercise.type === 'proof' ? 'הוכחה' : 'פתרון'}</h2>
+      <h2>{section.proof ? 'הוכחה' : 'פתרון'}</h2>
       <table>
         <thead><tr><th scope="col">טענה</th><th scope="col">נימוק</th></tr></thead>
-        <tbody>{exercise.steps.slice(0, revealed).map(([claim, reason, theorem], i) =>
+        <tbody>{section.steps.slice(0, revealed).map(([claim, reason, theorem], i) =>
           <tr key={i} className={i === focus ? 'focused' : ''}>
             <td>{exercise.diagram
               ? <button className="claim" aria-pressed={i === focus} onClick={() => setFocus(i)}><MathText text={claim} /></button>
@@ -156,48 +183,100 @@ function Exercise({ sheet, exercise, complete, onComplete }) {
             <td><MathText text={reason} /> {theorem && <button className="theorem" onClick={() => setRule(theorem)}>{sheet.rules[theorem][0]}</button>}</td>
           </tr>)}</tbody>
       </table>
-      {revealed < exercise.steps.length && <div className="row practice-actions">
+      {revealed < section.steps.length && <div className="row practice-actions">
         <button onClick={() => reveal(revealed + 1)}>השלב הבא</button>
-        <button onClick={() => reveal(exercise.steps.length)}>פתרון מלא</button>
+        <button onClick={() => reveal(section.steps.length)}>פתרון מלא</button>
       </div>}
     </section>}
     <div className="row spread chapter">
-      <div className="completion">
-        <button className="done" disabled={complete} onClick={() => {
-          onComplete();
-          setCelebrate(true);
-        }}>{complete ? '✓ הושלם' : 'סיימתי את התרגיל'}</button>
+      <div className="completion row">
+        {!options && <button className="done" disabled={complete} onClick={() => onAnswer(0)}>
+          {complete ? 'סעיף הושלם' : 'סיימתי את ההוכחה'}
+        </button>}
+        {status === 'independent' && <span className="independent">✓ פתרת עצמאית</span>}
+        {status === 'retry' && <button className="retry" onClick={onRetry}>↻ כדאי לפתור שוב</button>}
         {celebrate && <Celebration />}
       </div>
-      <a className="next" href={routeFor(sheet, next)}>{next ? 'הבא ←' : 'לכל התרגילים'}</a>
+      {complete && <button className="next" onClick={onNext}>{nextLabel}</button>}
     </div>
     {rule && <Rules sheet={sheet} current={rule} onClose={() => setRule('')} />}
   </>;
 }
 
+function WorksheetProgress({ score }) {
+  return <div className="row worksheet-progress" aria-live="polite">
+    <span>{score.finished} מתוך {score.total} סעיפים הושלמו</span>
+    {score.finished === score.total
+      ? <strong>ציון סופי: {score.percent}%</strong>
+      : <span>{score.independent} נפתרו עצמאית</span>}
+  </div>;
+}
+
 function App() {
-  const [sheetId, exerciseNumber] = useRoute();
+  const [sheetId, exerciseNumber, sectionNumber] = useRoute();
+  const [retryVersion, setRetryVersion] = useState(0);
   const [progress, setProgress] = useState(readProgress);
   const [openHighlightsFor, setOpenHighlightsFor] = useState('');
   const sheet = worksheets.find(item => item.id === sheetId);
   const exercise = sheet?.exercises.find(item => String(item.number) === exerciseNumber);
-  const sheetProgress = item => Array.isArray(progress[item.id]) ? progress[item.id] : [];
-  const count = item => item.exercises.filter(question => sheetProgress(item).includes(question.number)).length;
+  const resultsFor = item => progress[item.id] ?? {};
+  const score = sheet ? worksheetScore(sheet, resultsFor(sheet)) : null;
+  const sections = exercise ? sectionsFor(sheet, exercise) : [];
+  const attempt = exercise ? resultsFor(sheet)[exercise.number] ?? [] : [];
+  const firstPending = sections.findIndex((_, index) => !attempt[index]?.done);
+  const requestedPart = Number(sectionNumber) - 1;
+  const part = sections[requestedPart] ? requestedPart : Math.max(firstPending, 0);
+  const result = attempt[part] ?? {};
+  const status = exercise ? exerciseStatus(sections, attempt) : '';
+  const next = exercise && sheet.exercises[sheet.exercises.indexOf(exercise) + 1];
+  const sectionRoute = index => routeFor(sheet, exercise) + '/' + (index + 1);
 
   useEffect(() => {
     const sync = event => { if (event.key === progressKey) setProgress(readProgress()); };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
-  useEffect(() => { window.scrollTo(0, 0); }, [sheetId, exerciseNumber]);
-  useEffect(() => { setOpenHighlightsFor(''); }, [sheetId]);
+  useEffect(() => { window.scrollTo(0, 0); }, [sheetId, exerciseNumber, sectionNumber]);
+  useEffect(() => { setOpenHighlightsFor(''); }, [sheetId, exerciseNumber, sectionNumber]);
 
-  function markComplete() {
+  function saveAttempt(change) {
     const updated = { ...progress, ...readProgress() };
-    const previous = Array.isArray(updated[sheet.id]) ? updated[sheet.id] : [];
-    updated[sheet.id] = [...new Set([...previous, exercise.number])];
+    const worksheet = updated[sheet.id] ?? {};
+    const previous = worksheet[exercise.number] ?? [];
+    updated[sheet.id] = { ...worksheet, [exercise.number]: change(previous) };
     try { localStorage.setItem(progressKey, JSON.stringify(updated)); } catch { /* Keep progress for this visit. */ }
     setProgress(updated);
+  }
+  function updateSection(change) {
+    saveAttempt(previous => {
+      const updated = [...previous];
+      const current = updated[part] ?? {};
+      if (!current.done) updated[part] = change(current);
+      return updated;
+    });
+  }
+  function answer(index) {
+    updateSection(current => index === 0
+      ? { ...current, done: true }
+      : { ...current, wrong: [...new Set([...(current.wrong ?? []), index])] });
+    // Keep the completed section displayed until the learner chooses to continue.
+    if (!sectionNumber) {
+      history.replaceState(null, '', sectionRoute(part));
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+  }
+  function useHelp() {
+    if (exercise && !result.done) updateSection(current => ({ ...current, helped: true }));
+  }
+  function retry() {
+    saveAttempt(() => []);
+    history.replaceState(null, '', sectionRoute(0));
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    setRetryVersion(version => version + 1);
+  }
+  function advance() {
+    const pending = sections.findIndex((_, index) => !attempt[index]?.done);
+    location.hash = pending >= 0 ? sectionRoute(pending) : routeFor(sheet, next);
   }
   function randomExercise() {
     const choices = sheet.exercises.filter(item => item !== exercise);
@@ -211,7 +290,7 @@ function App() {
         <h1>{sheet ? sheet.topic : 'דפי עבודה'}</h1>
         {sheet && <div className="row hero-actions">
           <a href={routeFor()}>← דפי עבודה</a>
-          <button className="highlights-button" onClick={() => setOpenHighlightsFor(sheet.id)}>דגשים</button>
+          <button className="highlights-button" onClick={() => { useHelp(); setOpenHighlightsFor(sheet.id); }}>דגשים</button>
           <button onClick={randomExercise} aria-label="תרגיל אקראי" title="תרגיל אקראי">⚄</button>
         </div>}
       </div>
@@ -223,20 +302,36 @@ function App() {
         <h2>{item.topic}</h2>
         <p><time dateTime={item.uploadedAt}>{dateFormat.format(new Date(item.uploadedAt))}</time> · {item.exercises.length} תרגילים</p>
         <div className="row">
-          <progress value={count(item)} max={item.exercises.length} aria-label="התקדמות בדף העבודה" />
-          <span>{count(item)} מתוך {item.exercises.length}</span>
+          <WorksheetProgress score={worksheetScore(item, resultsFor(item))} />
         </div>
       </a>)}
     </div>}
     {sheet && !exercise && <section className="surface chapter selection">
-      <div className="row spread"><h2>בחירת תרגיל</h2><span>{count(sheet)} מתוך {sheet.exercises.length} הושלמו</span></div>
+      <div className="row spread"><h2>בחירת תרגיל</h2><WorksheetProgress score={score} /></div>
       {exerciseNumber && <p role="status">התרגיל המבוקש לא נמצא בדף הזה.</p>}
-      <div className="exercise-links">{sheet.exercises.map(item => <a href={routeFor(sheet, item)} key={item.number}>
-        <bdi>{item.number}</bdi>{sheetProgress(sheet).includes(item.number) && <span aria-label="הושלם">✓</span>}
-      </a>)}</div>
+      <div className="exercise-links">{sheet.exercises.map(item => {
+        const badge = exerciseStatus(sectionsFor(sheet, item), resultsFor(sheet)[item.number] ?? []);
+        return <a href={routeFor(sheet, item)} key={item.number}>
+          <bdi>{item.number}</bdi>
+          {badge === 'independent' && <span className="independent" aria-label="פתרון עצמאי">✓</span>}
+          {badge === 'retry' && <span className="retry" aria-label="כדאי לפתור שוב" title="כדאי לפתור שוב">↻</span>}
+        </a>;
+      })}</div>
     </section>}
-    {exercise && <Exercise key={sheet.id + '/' + exercise.number} sheet={sheet} exercise={exercise}
-      complete={sheetProgress(sheet).includes(exercise.number)} onComplete={markComplete} />}
+    {exercise && <>
+      <div className="row spread chapter">
+        <WorksheetProgress score={score} />
+        {sections.length > 1 && <nav className="row section-links" aria-label="סעיפי התרגיל">
+          {sections.map((_, index) => <a key={index} href={sectionRoute(index)} aria-current={index === part ? 'step' : undefined}>
+            סעיף {['א׳', 'ב׳', 'ג׳'][index]}{attempt[index]?.done ? ' ✓' : ''}
+          </a>)}
+        </nav>}
+      </div>
+      <Exercise key={sheet.id + '/' + exercise.number + '/' + part + '/' + retryVersion}
+        sheet={sheet} exercise={exercise} section={sections[part]} part={part} result={result} status={status}
+        onAnswer={answer} onHelp={useHelp} onRetry={retry} onNext={advance}
+        nextLabel={sections.some((_, index) => !attempt[index]?.done) ? 'לסעיף הבא ←' : next ? 'לתרגיל הבא ←' : 'לסיכום הדף'} />
+    </>}
     {sheet && openHighlightsFor === sheet.id && <Rules sheet={sheet} current="highlights"
       onClose={() => setOpenHighlightsFor('')} />}
   </main>;

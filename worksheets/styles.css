@@ -88,3 +88,14 @@ th:first-child { width: 42% }
 .study-tips li + li { margin-top: .5rem }
 .rule-example { background: var(--mint); border-radius: .75rem; padding: .65rem .8rem }
 .rule-example strong { display: block; margin-bottom: .15rem; color: var(--green) }
+
+.answer-options { display: grid; gap: .45rem; margin-top: 1rem }
+.answer-options button { text-align: start; width: 100%; background: #e7f4fb; color: var(--ink) }
+.answer-options button.answer-correct { background: var(--mint); color: #125741; opacity: 1 }
+.answer-options button.answer-wrong { background: #e4e8e9; color: #435356 }
+.answer-feedback { margin-bottom: 0 }
+.section-links a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .6rem; border-radius: .6rem }
+.section-links a[aria-current="step"] { background: var(--mint); font-weight: 700 }
+.worksheet-progress { font-size: .9rem; color: var(--muted) }
+.worksheet-progress strong, .independent, .selection .independent { color: var(--green) }
+.selection .retry { color: #855c19 }
