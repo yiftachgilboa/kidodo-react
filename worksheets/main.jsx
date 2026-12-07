@@ -177,7 +177,7 @@ function App() {
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
-  useEffect(() => window.scrollTo(0, 0), [sheetId, exerciseNumber]);
+  useEffect(() => { window.scrollTo(0, 0); }, [sheetId, exerciseNumber]);
 
   function markComplete() {
     const updated = { ...progress, ...readProgress() };
