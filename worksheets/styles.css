@@ -82,3 +82,9 @@ th:first-child { width: 42% }
   th, td { padding-inline: .75rem }
 }
 @media (prefers-reduced-motion: reduce) { .burst { display: none } }
+
+.hero-actions .highlights-button { font-size: 1rem; background: var(--yellow) }
+.study-tips { padding-inline-start: 1.35rem; margin-block: .7rem 1.2rem }
+.study-tips li + li { margin-top: .5rem }
+.rule-example { background: var(--mint); border-radius: .75rem; padding: .65rem .8rem }
+.rule-example strong { display: block; margin-bottom: .15rem; color: var(--green) }

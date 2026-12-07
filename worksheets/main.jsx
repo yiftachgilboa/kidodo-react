@@ -1,3 +1,4 @@
+import { highlights } from './highlights.js';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import garden from '../bagrut-471-472/dist/garden.webp';
@@ -72,17 +73,27 @@ function Rules({ sheet, current, onClose }) {
   useEffect(() => {
     dialog.current.showModal();
   }, []);
-  const entries = current === 'all' ? Object.entries(sheet.rules) : [[current, sheet.rules[current]]];
-  return <dialog ref={dialog} className="rules" onClose={onClose}>
+  const isHighlights = current === 'highlights';
+  const isOverview = isHighlights || current === 'all';
+  const notes = highlights[sheet.id];
+  const entries = isOverview ? Object.entries(sheet.rules) : [[current, sheet.rules[current]]];
+  const title = isHighlights ? 'דגשים' : isOverview ? 'דף נוסחאות ומשפטים' : entries[0][1][0];
+  return <dialog ref={dialog} className="rules" aria-labelledby="rules-title" onClose={onClose}>
     <div className="row spread">
-      <h2>{current === 'all' ? 'דף נוסחאות ומשפטים' : entries[0][1][0]}</h2>
+      <h2 id="rules-title">{title}</h2>
       <button onClick={() => dialog.current.close()} aria-label="סגירה">✕</button>
     </div>
+    {isHighlights && notes?.tips.length > 0 && <ul className="study-tips">
+      {notes.tips.map(tip => <li key={tip}><MathText text={tip} /></li>)}
+    </ul>}
     {entries.map(([id, [name, description, formula, illustration]]) => <section key={id}>
-      {current === 'all' && <h3>{name}</h3>}
+      {isOverview && <h3>{name}</h3>}
       <p>{description}</p>
       {formula && <p><MathText text={formula} /></p>}
-      {current !== 'all' && <RuleIllustration variant={illustration} />}
+      {isHighlights && notes?.examples[id] && <p className="rule-example">
+        <strong>דוגמה</strong> <MathText text={notes.examples[id]} />
+      </p>}
+      {!isOverview && <RuleIllustration variant={illustration} />}
     </section>)}
   </dialog>;
 }
@@ -167,6 +178,7 @@ function Exercise({ sheet, exercise, complete, onComplete }) {
 function App() {
   const [sheetId, exerciseNumber] = useRoute();
   const [progress, setProgress] = useState(readProgress);
+  const [openHighlightsFor, setOpenHighlightsFor] = useState('');
   const sheet = worksheets.find(item => item.id === sheetId);
   const exercise = sheet?.exercises.find(item => String(item.number) === exerciseNumber);
   const sheetProgress = item => Array.isArray(progress[item.id]) ? progress[item.id] : [];
@@ -178,6 +190,7 @@ function App() {
     return () => window.removeEventListener('storage', sync);
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [sheetId, exerciseNumber]);
+  useEffect(() => { setOpenHighlightsFor(''); }, [sheetId]);
 
   function markComplete() {
     const updated = { ...progress, ...readProgress() };
@@ -198,6 +211,7 @@ function App() {
         <h1>{sheet ? sheet.topic : 'דפי עבודה'}</h1>
         {sheet && <div className="row hero-actions">
           <a href={routeFor()}>← דפי עבודה</a>
+          <button className="highlights-button" onClick={() => setOpenHighlightsFor(sheet.id)}>דגשים</button>
           <button onClick={randomExercise} aria-label="תרגיל אקראי" title="תרגיל אקראי">⚄</button>
         </div>}
       </div>
@@ -223,6 +237,8 @@ function App() {
     </section>}
     {exercise && <Exercise key={sheet.id + '/' + exercise.number} sheet={sheet} exercise={exercise}
       complete={sheetProgress(sheet).includes(exercise.number)} onComplete={markComplete} />}
+    {sheet && openHighlightsFor === sheet.id && <Rules sheet={sheet} current="highlights"
+      onClose={() => setOpenHighlightsFor('')} />}
   </main>;
 }
 
